@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Телефоны по заказам</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Вход -->
+  <section id="login" class="login hidden">
+    <form id="loginForm" class="card login-card">
+      <h1>Телефоны по заказам</h1>
+      <p class="muted">Вход для операторов</p>
+      <label>Email <input id="email" type="email" autocomplete="username" required></label>
+      <label>Пароль <input id="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit" class="primary">Войти</button>
+      <p id="loginError" class="error"></p>
+    </form>
+  </section>
+
+  <!-- Приложение -->
+  <section id="app" class="hidden">
+    <header class="topbar">
+      <div class="brand">Телефоны по заказам</div>
+      <div id="progress" class="progress-wrap" title="Прогресс по текущему фильтру региона/кластера">
+        <div class="progress"><div id="progressBar"></div></div>
+        <span id="progressText"></span>
+      </div>
+      <div class="user"><span id="userEmail"></span> <button id="logout" class="ghost">Выйти</button></div>
+    </header>
+
+    <div class="layout">
+      <aside class="filters">
+        <label>Регион <select id="fRegion"><option value="">Все</option></select></label>
+        <label>Кластер <select id="fCluster"><option value="">Все</option></select></label>
+        <label>Состояние
+          <select id="fState">
+            <option value="todo">Нужно заполнить</option>
+            <option value="empty">Пусто</option>
+            <option value="hint">Есть подсказка</option>
+            <option value="done">Заполнено</option>
+            <option value="not_found">Не найден</option>
+            <option value="">Все</option>
+          </select>
+        </label>
+        <label>Месяц <select id="fMonth"><option value="">Все</option></select></label>
+        <label>Статус заказа
+          <select id="fStatus">
+            <option value="">Все</option>
+            <option>Оформлен</option><option>В работе</option><option>Недозвон</option>
+            <option>Нужно подтверждение</option><option>Прозвонить завтра</option><option>Другой регион</option><option>Спам</option>
+          </select>
+        </label>
+        <label>Поиск <input id="fSearch" placeholder="адрес, имя, Client ID"></label>
+        <label class="row"><input id="fOnlyAddr" type="checkbox" checked> только с адресом</label>
+        <button id="exportCsv" class="ghost">Скачать заполненные (CSV)</button>
+        <div id="clusterTable" class="cluster-table"></div>
+      </aside>
+
+      <main>
+        <div class="listbar">
+          <span id="count" class="muted"></span>
+          <div class="pager">
+            <button id="prev" class="ghost">←</button>
+            <span id="page"></span>
+            <button id="next" class="ghost">→</button>
+          </div>
+        </div>
+        <div id="list"></div>
+      </main>
+    </div>
+    <div id="toast" class="toast"></div>
+  </section>
+
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
