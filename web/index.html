@@ -1,10 +1,11 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Телефоны по заказам</title>
+  <script>try { document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark'; } catch (e) {}</script>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -25,26 +26,39 @@
     <header class="topbar">
       <div class="brand">Телефоны по заказам</div>
       <nav class="tabs">
-        <button id="tabMissing" class="tab active">Без телефона</button>
-        <button id="tabAll" class="tab">Все заказы</button>
+        <button data-mode="missing" class="tab active">Без телефона <span class="badge" id="cntMissing"></span></button>
+        <button data-mode="phone" class="tab">С телефоном <span class="badge" id="cntPhone"></span></button>
       </nav>
-      <div id="progress" class="progress-wrap" title="Прогресс по текущему фильтру региона/кластера">
+      <div id="progress" class="progress-wrap" title="Сколько заказов без телефона уже обработано (по фильтру региона/кластера)">
         <div class="progress"><div id="progressBar"></div></div>
         <span id="progressText"></span>
       </div>
-      <div class="user"><span id="userEmail"></span> <button id="logout" class="ghost">Выйти</button></div>
+      <div class="user">
+        <button id="themeBtn" class="ghost icon-btn" title="Светлая / тёмная тема">◐</button>
+        <span id="userEmail"></span>
+        <button id="logout" class="ghost">Выйти</button>
+      </div>
     </header>
 
     <div class="layout">
       <aside class="filters">
         <label>Регион <select id="fRegion"><option value="">Все</option></select></label>
         <label>Кластер <select id="fCluster"><option value="">Все</option></select></label>
+        <label>Город
+          <select id="fGeo">
+            <option value="">Все</option>
+            <option value="table">Указан в таблице</option>
+            <option value="recovered">Восстановлен (ZIP, адрес, тот же клиент)</option>
+            <option value="approx">Примерно (штат, код телефона)</option>
+            <option value="none">Не определён</option>
+          </select>
+        </label>
         <label id="stateWrap">Состояние
           <select id="fState">
             <option value="todo">Нужно заполнить</option>
             <option value="empty">Пусто</option>
             <option value="hint">Есть подсказка</option>
-            <option value="done">Заполнено</option>
+            <option value="done">Заполнено вручную</option>
             <option value="not_found">Не найден</option>
             <option value="">Все</option>
           </select>
@@ -59,21 +73,21 @@
         </label>
         <label>Поиск <input id="fSearch" placeholder="адрес, имя, телефон, Client ID"></label>
         <label class="row"><input id="fOnlyAddr" type="checkbox" checked> только с адресом</label>
-        <label class="row"><input id="fOnlyPhone" type="checkbox"> только с телефоном</label>
-        <button id="exportCsv" class="ghost">Скачать заполненные (CSV)</button>
+        <button id="resetFilters" class="ghost">Сбросить фильтры</button>
+        <button id="exportCsv" class="primary">⬇ Скачать CSV по фильтру</button>
         <div id="clusterTable" class="cluster-table"></div>
       </aside>
 
       <main>
         <div class="listbar">
           <span id="count" class="muted"></span>
-          <div class="pager">
-            <button id="prev" class="ghost">←</button>
-            <span id="page"></span>
-            <button id="next" class="ghost">→</button>
-          </div>
+          <div class="pager" data-pager></div>
         </div>
         <div id="list"></div>
+        <div class="listbar bottom">
+          <span></span>
+          <div class="pager" data-pager></div>
+        </div>
       </main>
     </div>
     <div id="toast" class="toast"></div>
