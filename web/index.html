@@ -28,6 +28,7 @@
       <nav class="tabs">
         <button data-mode="missing" class="tab active">Без телефона <span class="badge" id="cntMissing"></span></button>
         <button data-mode="phone" class="tab">С телефоном <span class="badge" id="cntPhone"></span></button>
+        <button data-mode="all" class="tab">Все заказы <span class="badge" id="cntAll"></span></button>
       </nav>
       <div id="progress" class="progress-wrap" title="Сколько заказов без телефона уже обработано (по фильтру региона/кластера)">
         <div class="progress"><div id="progressBar"></div></div>
@@ -72,7 +73,12 @@
           </select>
         </label>
         <label>Поиск <input id="fSearch" placeholder="адрес, имя, телефон, Client ID"></label>
-        <label class="row"><input id="fOnlyAddr" type="checkbox" checked> только с адресом</label>
+        <label>Адрес
+          <select id="fAddr"><option value="">Все</option><option value="yes">Есть адрес</option><option value="no">Нет адреса</option></select>
+        </label>
+        <label id="phoneWrap" class="hidden">Телефон
+          <select id="fPhone"><option value="">Все</option><option value="yes">Есть номер</option><option value="no">Нет номера</option></select>
+        </label>
         <button id="resetFilters" class="ghost">Сбросить фильтры</button>
         <button id="exportCsv" class="primary">⬇ Скачать CSV по фильтру</button>
         <div id="clusterTable" class="cluster-table"></div>

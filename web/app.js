@@ -11,7 +11,7 @@ const store = {
 };
 
 const st = {
-  mode: 'missing',          // missing | phone
+  mode: 'missing',          // missing | phone | all
   page: 0,
   size: Number(store.get('pageSize', cfg.PAGE_SIZE || 50)),
   total: 0,
@@ -131,7 +131,7 @@ function setMode(m) {
   st.page = 0;
   $$('.tab').forEach((t) => t.classList.toggle('active', t.dataset.mode === m));
   $('stateWrap').classList.toggle('hidden', m !== 'missing');
-  $('fOnlyAddr').parentElement.classList.toggle('hidden', m !== 'missing');
+  $('phoneWrap').classList.toggle('hidden', m !== 'all');
   $('progress').classList.toggle('invisible', m !== 'missing');
   loadList();
 }
@@ -140,14 +140,13 @@ function bindUi() {
   const reload = () => { st.page = 0; loadList(); loadCounts(); };
   $('fRegion').onchange = () => { fillClusters(); reload(); loadProgress(); };
   $('fCluster').onchange = () => { reload(); loadProgress(); };
-  ['fGeo', 'fState', 'fMonth', 'fStatus', 'fOnlyAddr'].forEach((id) => ($(id).onchange = reload));
+  ['fGeo', 'fState', 'fMonth', 'fStatus', 'fAddr', 'fPhone'].forEach((id) => ($(id).onchange = reload));
   $('fSearch').oninput = debounce(reload, 350);
   $$('.tab').forEach((t) => (t.onclick = () => setMode(t.dataset.mode)));
   $('exportCsv').onclick = exportCsv;
   $('resetFilters').onclick = () => {
-    ['fRegion', 'fGeo', 'fMonth', 'fStatus', 'fSearch'].forEach((id) => ($(id).value = ''));
+    ['fRegion', 'fGeo', 'fMonth', 'fStatus', 'fSearch', 'fAddr', 'fPhone'].forEach((id) => ($(id).value = ''));
     $('fState').value = 'todo';
-    $('fOnlyAddr').checked = true;
     fillClusters();
     $('fCluster').value = '';
     reload();
@@ -177,20 +176,25 @@ function applyFilters(q, { withState = true } = {}) {
   }
   if (month) { const [y, m] = month.split('-'); q = q.eq('sheet_year', y).eq('sheet_month', m); }
   if (status) q = q.eq('status', status);
-  if (st.mode === 'missing' && $('fOnlyAddr').checked) q = q.not('address', 'is', null);
+  const addr = $('fAddr').value, ph = $('fPhone').value;
+  // пустое значение может быть и NULL, и '' (зависит от способа импорта CSV)
+  if (addr === 'yes') q = q.not('address', 'is', null).neq('address', '');
+  if (addr === 'no') q = q.or('address.is.null,address.eq.');
+  if (st.mode === 'all' && ph === 'yes') q = q.not('phone', 'is', null).neq('phone', '');
+  if (st.mode === 'all' && ph === 'no') q = q.or('phone.is.null,phone.eq.');
   if (search) {
     const d = digits(search);
     const parts = [`address.ilike.*${search}*`, `client_name.ilike.*${search}*`, `client_id.ilike.*${search}*`];
-    if (st.mode === 'phone' && d.length >= 3) parts.push(`phone.like.*${d}*`);
+    if (st.mode !== 'missing' && d.length >= 3) parts.push(`phone.like.*${d}*`);
     q = q.or(parts.join(','));
   }
   return q;
 }
 
 const baseQuery = (cols = '*', opts) =>
-  st.mode === 'phone'
-    ? sb.from('v_orders').select(cols, opts).not('phone', 'is', null)
-    : sb.from('v_missing_phone').select(cols, opts);
+  st.mode === 'phone' ? sb.from('v_orders').select(cols, opts).not('phone', 'is', null).neq('phone', '')
+  : st.mode === 'all' ? sb.from('v_orders').select(cols, opts)
+  : sb.from('v_missing_phone').select(cols, opts);
 
 // ---------- список ----------
 let listSeq = 0;
@@ -209,7 +213,7 @@ async function loadList() {
   st.total = count || 0;
   $('count').textContent = `Найдено: ${fmtN(st.total)}`;
   renderPagers();
-  const render = st.mode === 'phone' ? phoneRowHtml : missingRowHtml;
+  const render = st.mode === 'missing' ? missingRowHtml : phoneRowHtml;
   $('list').innerHTML = data.length ? data.map(render).join('') : '<p class="muted pad">Ничего не найдено</p>';
   bindRows($$('#list .order'));
 }
@@ -273,11 +277,12 @@ function leftHtml(r, note) {
 function phoneRowHtml(r) {
   const note = [r.work, r.price, r.master, r.comment].filter(Boolean).join(' — ');
   return `
-  <article class="card order state-done" data-id="${r.id}">
+  <article class="card order ${r.phone ? 'state-done' : 'state-empty'}" data-id="${r.id}">
     ${leftHtml(r, note)}
-    <div class="right">
-      <div class="phone-big"><a href="tel:+1${r.phone}">${fmtPhone(r.phone)}</a>
-        <button class="icon" data-copy="${r.phone}" title="Скопировать номер">⧉</button></div>
+    <div class="right">${r.phone
+      ? `<div class="phone-big"><a href="tel:+1${r.phone}">${fmtPhone(r.phone)}</a>
+           <button class="icon" data-copy="${r.phone}" title="Скопировать номер">⧉</button></div>`
+      : '<div class="muted">нет номера — заполнить на вкладке «Без телефона»</div>'}
     </div>
   </article>`;
 }
@@ -406,9 +411,10 @@ async function loadCounts() {
     const { count } = await q;
     return count;
   };
-  const [a, b] = await Promise.all([count('missing'), count('phone')]);
+  const [a, b, c] = await Promise.all([count('missing'), count('phone'), count('all')]);
   $('cntMissing').textContent = a == null ? '' : fmtN(a);
   $('cntPhone').textContent = b == null ? '' : fmtN(b);
+  $('cntAll').textContent = c == null ? '' : fmtN(c);
 }
 
 // ---------- прогресс заполнения ----------
@@ -439,6 +445,7 @@ const loadProgressSoon = debounce(loadProgress, 1500);
 // ---------- выгрузка CSV (всё по текущему фильтру и вкладке) ----------
 const EXPORT_COLS = {
   phone: 'id,region,cluster,metro,state,zip,geo_method,sheet,status,lead_source,client_name,address,phone,client_id,work,price,job_date,master,comment',
+  all: 'id,region,cluster,metro,state,zip,geo_method,sheet,status,lead_source,client_name,address,phone,client_id,work,price,job_date,master,comment',
   missing: 'id,region,cluster,metro,state,zip,geo_method,sheet,status,client_name,address,client_id,work,comment,fill_state,phone,entered_email,hint_phone,not_found',
 };
 const EXPORT_LIMIT = 150000;
@@ -462,7 +469,7 @@ async function exportCsv() {
     const csv = '\uFEFF' + [cols.join(','), ...out.map((r) => cols.map((c) => cell(phoneCols.includes(c) ? fmtPhone(r[c]) : r[c])).join(','))].join('\n');
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = `${st.mode === 'phone' ? 'with_phone' : 'without_phone'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `${{ phone: 'with_phone', all: 'all_orders', missing: 'without_phone' }[st.mode]}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     toast(`Выгружено: ${fmtN(out.length)}`);
   } finally {
