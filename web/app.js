@@ -5,7 +5,7 @@ const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 const PAGE = cfg.PAGE_SIZE || 50;
 const $ = (id) => document.getElementById(id);
 
-const st = { page: 0, total: 0, regions: [], clusters: [], progress: [] };
+const st = { page: 0, total: 0, regions: [], clusters: [], progress: [], mode: 'missing' };
 
 // ---------- утилиты ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -93,7 +93,20 @@ function bindFilters() {
   const reload = () => { st.page = 0; loadList(); };
   $('fRegion').onchange = () => { fillClusters(); reload(); loadProgress(); };
   $('fCluster').onchange = () => { reload(); loadProgress(); };
-  ['fState', 'fMonth', 'fStatus', 'fOnlyAddr'].forEach((id) => ($(id).onchange = reload));
+  ['fState', 'fMonth', 'fStatus', 'fOnlyAddr', 'fOnlyPhone'].forEach((id) => ($(id).onchange = reload));
+  const setMode = (m) => {
+    st.mode = m;
+    $('tabMissing').classList.toggle('active', m === 'missing');
+    $('tabAll').classList.toggle('active', m === 'all');
+    $('stateWrap').classList.toggle('hidden', m === 'all');
+    $('exportCsv').textContent = m === 'all' ? 'Скачать заказы с телефонами (CSV)' : 'Скачать заполненные (CSV)';
+    $('fOnlyPhone').parentElement.classList.toggle('hidden', m !== 'all');
+    $('fOnlyAddr').checked = m === 'missing';
+    reload();
+  };
+  $('tabMissing').onclick = () => setMode('missing');
+  $('tabAll').onclick = () => setMode('all');
+  $('fOnlyPhone').parentElement.classList.add('hidden');
   $('fSearch').oninput = debounce(reload, 350);
   $('prev').onclick = () => { if (st.page > 0) { st.page--; loadList(); } };
   $('next').onclick = () => { if ((st.page + 1) * PAGE < st.total) { st.page++; loadList(); } };
@@ -105,22 +118,30 @@ function applyFilters(q, { withState = true } = {}) {
   const reg = $('fRegion').value, cl = $('fCluster').value, s = $('fState').value;
   const month = $('fMonth').value, status = $('fStatus').value;
   const search = $('fSearch').value.replace(/[,()*%"\\:]/g, ' ').trim();
-  if (reg) q = q.eq('region_id', reg);
+  const all = st.mode === 'all';
+  if (reg) q = all ? q.in('cluster_id', st.clusters.filter((c) => String(c.region_id) === reg).map((c) => c.id)) : q.eq('region_id', reg);
   if (cl) q = q.eq('cluster_id', cl);
-  if (withState) {
+  if (withState && !all) {
     if (s === 'todo') q = q.in('fill_state', ['empty', 'hint']);
     else if (s) q = q.eq('fill_state', s);
   }
   if (month) { const [y, m] = month.split('-'); q = q.eq('sheet_year', y).eq('sheet_month', m); }
   if (status) q = q.eq('status', status);
   if ($('fOnlyAddr').checked) q = q.not('address', 'is', null);
-  if (search) q = q.or(`address.ilike.*${search}*,client_name.ilike.*${search}*,client_id.ilike.*${search}*`);
+  if (all && $('fOnlyPhone').checked) q = q.not('phone', 'is', null);
+  if (search) {
+    const d = digits(search);
+    const parts = [`address.ilike.*${search}*`, `client_name.ilike.*${search}*`, `client_id.ilike.*${search}*`];
+    if (all && d.length >= 3) parts.push(`phone.like.*${d}*`);
+    q = q.or(parts.join(','));
+  }
   return q;
 }
 
 async function loadList() {
   $('list').innerHTML = '<p class="muted pad">Загрузка…</p>';
-  let q = sb.from('v_missing_phone').select('*', { count: 'exact' });
+  const view = st.mode === 'all' ? 'v_orders' : 'v_missing_phone';
+  let q = sb.from(view).select('*', { count: 'exact' });
   q = applyFilters(q)
     .order('sheet_year', { ascending: false, nullsFirst: false })
     .order('sheet_month', { ascending: false, nullsFirst: false })
@@ -132,7 +153,8 @@ async function loadList() {
   $('count').textContent = `Найдено: ${st.total.toLocaleString('ru')}`;
   const pages = Math.max(1, Math.ceil(st.total / PAGE));
   $('page').textContent = `${st.page + 1} / ${pages}`;
-  $('list').innerHTML = data.length ? data.map(rowHtml).join('') : '<p class="muted pad">Ничего не найдено</p>';
+  const render = st.mode === 'all' ? allRowHtml : rowHtml;
+  $('list').innerHTML = data.length ? data.map(render).join('') : '<p class="muted pad">Ничего не найдено</p>';
   bindRows($('list').querySelectorAll('.order'));
 }
 
@@ -175,12 +197,35 @@ function rowHtml(r) {
   </article>`;
 }
 
+function allRowHtml(r) {
+  const month = r.sheet_month ? `${MONTHS[r.sheet_month - 1]} ${r.sheet_year}` : (r.sheet || '');
+  const place = [r.cluster, r.metro && r.metro !== r.cluster ? r.metro : '', [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
+  const meta = [r.client_name, r.client_id].filter(Boolean).map(esc).join(' · ');
+  const note = [r.work, r.price, r.master, r.comment].filter(Boolean).join(' — ');
+  return `
+  <article class="card order ${r.phone ? 'state-done' : ''}" data-id="${r.id}">
+    <div class="left">
+      <div class="addr">${esc(r.address || '— адреса нет —')}</div>
+      ${meta ? `<div class="meta">${meta}</div>` : ''}
+      <div class="meta muted">${esc(place)} · ${esc(month)}${r.status ? ` · <span class="tag">${esc(r.status)}</span>` : ''}${r.lead_source ? ` · ${esc(r.lead_source)}` : ''}</div>
+      ${note ? `<div class="note muted small" title="${esc(note)}">${esc(note)}</div>` : ''}
+    </div>
+    <div class="right">${r.phone
+      ? `<div class="phone-big"><a href="tel:+1${r.phone}">${fmtPhone(r.phone)}</a> <button class="icon" data-copy="${r.phone}" title="Скопировать">⧉</button></div>`
+      : '<div class="muted">нет телефона</div>'}</div>
+  </article>`;
+}
+
 const editorHtml = (val) => `
   <input class="phone-input" inputmode="tel" placeholder="(___) ___-____" value="${esc(fmtPhone(val))}">
   <button class="primary" data-act="save">Сохранить</button>`;
 
 function bindRows(els) {
   els.forEach((el) => {
+    el.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => {
+      await navigator.clipboard.writeText(fmtPhone(b.dataset.copy));
+      toast('Номер скопирован');
+    }));
     const id = Number(el.dataset.id);
     el.querySelectorAll('[data-act]').forEach((b) => {
       const act = b.dataset.act;
@@ -284,6 +329,7 @@ const loadProgressSoon = debounce(loadProgress, 1500);
 
 // ---------- экспорт ----------
 async function exportCsv() {
+  if (st.mode === 'all') return exportAll();
   toast('Готовлю CSV…');
   const out = [];
   for (let from = 0; ; from += 1000) {
@@ -301,6 +347,28 @@ async function exportCsv() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   a.download = `phones_${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  toast(`Выгружено: ${out.length}`);
+}
+
+async function exportAll() {
+  toast('Готовлю CSV…');
+  const out = [];
+  for (let from = 0; ; from += 1000) {
+    let q = sb.from('v_orders').select('id,region,cluster,metro,sheet,status,lead_source,client_name,address,phone,client_id,work,price,master,comment');
+    q = applyFilters(q).not('phone', 'is', null).order('id').range(from, from + 999);
+    const { data, error } = await q;
+    if (error) return toast(error.message, true);
+    out.push(...data);
+    if (data.length < 1000 || out.length >= 200000) break;
+  }
+  if (!out.length) return toast('Нет заказов с телефоном по этому фильтру', true);
+  const cols = Object.keys(out[0]);
+  const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = '\uFEFF' + [cols.join(','), ...out.map((r) => cols.map((c) => cell(c === 'phone' ? fmtPhone(r[c]) : r[c])).join(','))].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = `orders_with_phones_${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   toast(`Выгружено: ${out.length}`);
 }

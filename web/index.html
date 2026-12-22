@@ -24,6 +24,10 @@
   <section id="app" class="hidden">
     <header class="topbar">
       <div class="brand">Телефоны по заказам</div>
+      <nav class="tabs">
+        <button id="tabMissing" class="tab active">Без телефона</button>
+        <button id="tabAll" class="tab">Все заказы</button>
+      </nav>
       <div id="progress" class="progress-wrap" title="Прогресс по текущему фильтру региона/кластера">
         <div class="progress"><div id="progressBar"></div></div>
         <span id="progressText"></span>
@@ -35,7 +39,7 @@
       <aside class="filters">
         <label>Регион <select id="fRegion"><option value="">Все</option></select></label>
         <label>Кластер <select id="fCluster"><option value="">Все</option></select></label>
-        <label>Состояние
+        <label id="stateWrap">Состояние
           <select id="fState">
             <option value="todo">Нужно заполнить</option>
             <option value="empty">Пусто</option>
@@ -53,8 +57,9 @@
             <option>Нужно подтверждение</option><option>Прозвонить завтра</option><option>Другой регион</option><option>Спам</option>
           </select>
         </label>
-        <label>Поиск <input id="fSearch" placeholder="адрес, имя, Client ID"></label>
+        <label>Поиск <input id="fSearch" placeholder="адрес, имя, телефон, Client ID"></label>
         <label class="row"><input id="fOnlyAddr" type="checkbox" checked> только с адресом</label>
+        <label class="row"><input id="fOnlyPhone" type="checkbox"> только с телефоном</label>
         <button id="exportCsv" class="ghost">Скачать заполненные (CSV)</button>
         <div id="clusterTable" class="cluster-table"></div>
       </aside>
