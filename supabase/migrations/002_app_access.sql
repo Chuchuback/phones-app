@@ -39,6 +39,7 @@ grant select on regions, clusters, orders, phone_candidates, operators to authen
 revoke all on regions, clusters, orders, phone_candidates, operators from anon;
 
 -- ---------- Представления для интерфейса ----------
+drop view if exists v_fill_progress;
 drop view if exists v_missing_phone;
 create view v_missing_phone with (security_invoker = true) as
 select o.id, r.id as region_id, r.name as region, c.id as cluster_id, c.name as cluster, o.metro, o.state, o.zip,
