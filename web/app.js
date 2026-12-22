@@ -138,14 +138,15 @@ function setMode(m) {
 
 function bindUi() {
   const reload = () => { st.page = 0; loadList(); loadCounts(); };
-  $('fRegion').onchange = () => { fillClusters(); reload(); loadProgress(); };
-  $('fCluster').onchange = () => { reload(); loadProgress(); };
+  $('fRegion').onchange = () => { fillClusters(); reload(); loadProgress(); loadMasters(); };
+  $('fCluster').onchange = () => { reload(); loadProgress(); loadMasters(); };
+  $('fMaster').oninput = debounce(reload, 400);
   ['fGeo', 'fState', 'fMonth', 'fStatus', 'fAddr', 'fPhone'].forEach((id) => ($(id).onchange = reload));
   $('fSearch').oninput = debounce(reload, 350);
   $$('.tab').forEach((t) => (t.onclick = () => setMode(t.dataset.mode)));
   $('exportCsv').onclick = exportCsv;
   $('resetFilters').onclick = () => {
-    ['fRegion', 'fGeo', 'fMonth', 'fStatus', 'fSearch', 'fAddr', 'fPhone'].forEach((id) => ($(id).value = ''));
+    ['fRegion', 'fGeo', 'fMonth', 'fStatus', 'fSearch', 'fAddr', 'fPhone', 'fMaster'].forEach((id) => ($(id).value = ''));
     $('fState').value = 'todo';
     fillClusters();
     $('fCluster').value = '';
@@ -160,7 +161,15 @@ function bindUi() {
   });
 }
 
-function refreshAll() { loadList(); loadProgress(); loadCounts(); }
+function refreshAll() { loadList(); loadProgress(); loadCounts(); loadMasters(); }
+
+// подсказки мастеров для выбранного кластера / региона
+async function loadMasters() {
+  const cl = $('fCluster').value, reg = $('fRegion').value;
+  const { data, error } = await sb.rpc('masters_list', { p_cluster_id: cl ? Number(cl) : null, p_region_id: reg ? Number(reg) : null });
+  if (error) return;
+  $('mastersList').innerHTML = data.map((m) => `<option value="${esc(m.master)}">${fmtN(m.orders)} заказов</option>`).join('');
+}
 
 // ---------- фильтры ----------
 function applyFilters(q, { withState = true } = {}) {
@@ -176,6 +185,8 @@ function applyFilters(q, { withState = true } = {}) {
   }
   if (month) { const [y, m] = month.split('-'); q = q.eq('sheet_year', y).eq('sheet_month', m); }
   if (status) q = q.eq('status', status);
+  const masters = $('fMaster').value.split(/[,;|]/).map((t) => t.replace(/[()*%"\\:.]/g, ' ').trim()).filter(Boolean);
+  if (masters.length) q = q.or(masters.map((t) => `master.ilike.*${t}*`).join(','));
   const addr = $('fAddr').value, ph = $('fPhone').value;
   // пустое значение может быть и NULL, и '' (зависит от способа импорта CSV)
   if (addr === 'yes') q = q.not('address', 'is', null).neq('address', '');
@@ -265,7 +276,7 @@ function renderPagers() {
 function placeLine(r) {
   const place = [r.cluster, r.metro && r.metro !== r.cluster ? r.metro : '', [r.state, r.zip].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
   const geo = GEO_LABEL[r.geo_method] ? ` <span class="geo geo-${GEO.approx.includes(r.geo_method) || r.geo_method === 'none' ? 'approx' : 'rec'}">${GEO_LABEL[r.geo_method]}</span>` : '';
-  return `<div class="meta muted">${esc(place)}${geo} · ${esc(monthOf(r))}${r.status ? ` · <span class="tag">${esc(r.status)}</span>` : ''}${r.lead_source ? ` · ${esc(r.lead_source)}` : ''}</div>`;
+  return `<div class="meta muted">${esc(place)}${geo} · ${esc(monthOf(r))}${r.status ? ` · <span class="tag">${esc(r.status)}</span>` : ''}${r.lead_source ? ` · ${esc(r.lead_source)}` : ''}${r.master ? ` · мастер <b>${esc(r.master)}</b>` : ''}</div>`;
 }
 
 function leftHtml(r, note) {
@@ -280,7 +291,7 @@ function leftHtml(r, note) {
 }
 
 function phoneRowHtml(r) {
-  const note = [r.work, r.price, r.master, r.comment].filter(Boolean).join(' — ');
+  const note = [r.work, r.price, r.comment].filter(Boolean).join(' — ');
   return `
   <article class="card order ${r.phone ? 'state-done' : 'state-empty'}" data-id="${r.id}">
     ${leftHtml(r, note)}
@@ -451,7 +462,7 @@ const loadProgressSoon = debounce(loadProgress, 1500);
 const EXPORT_COLS = {
   phone: 'id,region,cluster,metro,state,zip,geo_method,sheet,status,lead_source,client_name,address,phone,client_id,work,price,job_date,master,comment',
   all: 'id,region,cluster,metro,state,zip,geo_method,sheet,status,lead_source,client_name,address,phone,client_id,work,price,job_date,master,comment',
-  missing: 'id,region,cluster,metro,state,zip,geo_method,sheet,status,client_name,address,client_id,work,comment,fill_state,phone,entered_email,hint_phone,not_found',
+  missing: 'id,region,cluster,metro,state,zip,geo_method,sheet,status,master,lead_source,client_name,address,client_id,work,comment,fill_state,phone,entered_email,hint_phone,not_found',
 };
 const EXPORT_LIMIT = 150000;
 async function exportCsv() {
