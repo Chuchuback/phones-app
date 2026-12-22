@@ -209,7 +209,12 @@ async function loadList() {
   const { data, count, error } = await q;
   if (seq !== listSeq) return;
   $('list').classList.remove('loading');
-  if (error) { $('list').innerHTML = `<p class="error pad">${esc(error.message)}</p>`; return; }
+  if (error) {
+    $('count').textContent = '';
+    const msg = /timeout/i.test(error.message) ? 'Запрос не успел выполниться. Выполните в Supabase 004_performance.sql или сузьте фильтр.' : error.message;
+    $('list').innerHTML = `<p class="error pad">${esc(msg)}</p>`;
+    return;
+  }
   st.total = count || 0;
   $('count').textContent = `Найдено: ${fmtN(st.total)}`;
   renderPagers();

@@ -9,6 +9,7 @@
 supabase/migrations/001_schema.sql      таблицы regions / clusters / orders / phone_candidates, представления
 supabase/migrations/002_app_access.sql  операторы, RLS, функции сохранения номера
 supabase/migrations/003_recover_cities.sql  восстановление города по ZIP / телефону / адресу / Client ID
+supabase/migrations/004_performance.sql     индексы и быстрая проверка RLS (убирает statement timeout)
 scripts/load_data.sh                    загрузка CSV в Supabase через psql
 web/                                    интерфейс (index.html, app.js, style.css, config.js)
 .github/workflows/pages.yml             автодеплой web/ на GitHub Pages
